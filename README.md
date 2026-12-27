@@ -224,6 +224,15 @@ For jobs no other tool covers, Jarvis uses PowerShell:
 - **Type it yourself**: `/ps Get-Printer` runs your own command and shows the output. Commands that change things still ask first.
 - **Open a window**: "open a terminal in Documents", or `/ps` alone, opens a real PowerShell window you can type in, for long or interactive jobs. If Jarvis wants to start a command in it, it asks first.
 
+## Online brain (optional)
+
+On a PC too slow or too busy for a local model, Jarvis can think with [FreeLLMAPI](http://localhost:4021) or any other OpenAI-compatible server:
+
+1. Put the API key in `profile/freellmapi.key` (or the `FREELLMAPI_API_KEY` environment variable).
+2. Put `{"llm_provider": "openai"}` in `profile/settings.json` and restart Jarvis.
+
+**This is not private:** what you say or type, the conversation, what Jarvis remembers about you, the active window title and tool results (file contents, clipboard) go to cloud providers. Your voice, pictures (attachments and screenshots) and holograms stay on this PC. If the server fails, Jarvis uses the local Ollama model. The key is never put in a setup export.
+
 ## Helper agent (optional)
 
 For long jobs that take many steps ("research the best budget laptops and write me a comparison", "go through the PDFs in Downloads\Invoices and total them by month"), Jarvis can hand the work to [Claude Code](https://claude.com/claude-code) and read you its answer.
@@ -315,6 +324,9 @@ Most of these are also in the window's Settings, which is easier.
 |---|---|
 | `name` | What the assistant calls itself |
 | `address_user_as` | How it addresses you now and then: `"sir"`, `"ma'am"`, your name, or `""` for nothing |
+| `llm_provider` | `ollama` (default, private) or `openai`: an OpenAI-compatible server (see [Online brain](#online-brain-optional)) |
+| `openai_url` | Address of that server. Default `http://localhost:4021/v1` (FreeLLMAPI on this PC) |
+| `openai_model` | Model to ask it for. Default `auto` |
 | `llm_model` | Any Ollama model that supports tools. `gemma4:e4b` is the default because it was the fastest *reliable* one in testing. `qwen3.5:4b` is smart but about 3 times slower on a CPU. Tiny models (`gemma4:e2b`, `qwen3.5:0.8b`) are quick but often *say* they did something without doing it |
 | `hologram_model` | The model that designs holograms. `qwen3.5:9b` by default: it plans 3D layouts much better than the chat model, and it only loads while a hologram is being made. Install it with `ollama pull qwen3.5:9b` (6.6 GB). Leave it empty, or skip installing it, to use `llm_model` instead |
 | `wake_word` | `hey_jarvis`, another [openWakeWord](https://github.com/dscripka/openWakeWord) model (`alexa`, `hey_mycroft`), or a path to your own `.onnx` |

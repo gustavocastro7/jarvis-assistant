@@ -237,6 +237,10 @@ class Slash:
     @command("model", "[name]", "Show or switch the AI model (any Ollama model that can use tools)", aliases=("ai",))
     def model(self, args):
         brain = self.a.brain
+        online = getattr(brain, "remote_name", None)
+        if online:
+            return Reply(f"I'm using {online}, online. Set llm_provider to ollama in the settings file to "
+                         f"pick a model on this PC.")
         models = brain.installed_models()
         using = lambda m: m["name"] in (brain.model, brain.model + ":latest")  # noqa: E731
         if not args:
@@ -480,7 +484,7 @@ class Slash:
         cfg, mouth = self.a.cfg, self.a.mouth
         voice = next((v["label"] for v in mouth.voices() if v["id"] == mouth.current_voice_id()), "") if mouth else ""
         return Reply(f"{cfg['name']} {__version__}.", say=f"{cfg['name']} version {__version__}.", sections=[
-            {"title": "Running on", "items": [("AI model", self.a.brain.model),
+            {"title": "Running on", "items": [("AI model", getattr(self.a.brain, "remote_name", None) or self.a.brain.model),
                                               ("Speech recognition", cfg["whisper_model"] if self.a.ears else "off"),
                                               ("Voice", voice or "off")]}])
 

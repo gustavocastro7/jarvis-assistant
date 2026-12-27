@@ -20,7 +20,10 @@ DEFAULTS = {
     "name": "Jarvis",
     "address_user_as": "",          # e.g. "sir", "ma'am", or your name. Empty = no title.
 
-    # Brain (a local model served by Ollama)
+    # Brain (a local model served by Ollama, or an online one)
+    "llm_provider": "ollama",       # ollama (private) or openai (e.g. FreeLLMAPI: your words go to the cloud)
+    "openai_url": "http://localhost:4021/v1",  # the OpenAI-compatible server; key in profile/freellmapi.key
+    "openai_model": "auto",
     "llm_model": "gemma4:e4b",
     "effort": "normal",  # how hard I think: quick, normal or thorough (right-click the window to change)
     "smart_model": "",  # a bigger model for effort "thorough", e.g. "qwen3.5:9b" (smarter, ~1 min a reply); empty = llm_model

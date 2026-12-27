@@ -1,4 +1,5 @@
-"""The thinking part: talks to a local AI model through Ollama and lets it use tools."""
+"""The thinking part: talks to a local AI model through Ollama (or, if chosen, an online one through an
+OpenAI-compatible server such as FreeLLMAPI) and lets it use tools."""
 
 import base64
 import datetime
@@ -9,6 +10,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
+
+from . import openai_provider
 
 CREATE_NO_WINDOW = 0x08000000
 MAX_TOOL_ROUNDS = 8
@@ -50,6 +53,9 @@ class Brain:
         self.on_tool = on_tool  # called with (name, args, result) after each tool runs
         self.base = cfg["ollama_url"].rstrip("/")
         self.model = cfg["llm_model"]
+        self.remote = openai_provider.Client(cfg) if cfg.get("llm_provider") == "openai" else None
+        if self.remote:
+            self.remote_name = f"FreeLLMAPI ({self.remote.model})"
         self.history = []
         self._send_think = True  # ask thinking models to answer straight away
         self._installed = None   # model names Ollama has, once check() has run
@@ -111,7 +117,13 @@ class Brain:
         return "\n".join(lines)
 
     def check(self):
-        """Make sure Ollama is running and the model is downloaded. Raises BrainUnavailable if not."""
+        """Make sure Ollama is running and the model is downloaded. Raises BrainUnavailable if not.
+        Online, only the key is needed: Ollama is just the fallback."""
+        if self.remote:
+            if not openai_provider.api_key():
+                raise BrainUnavailable(f"There's no key for the online AI. Put it in profile/"
+                                       f"{openai_provider.KEY_FILE}, or set llm_provider to ollama.")
+            return
         if not self._is_up():
             self.log("Starting Ollama...")
             try:
@@ -135,6 +147,8 @@ class Brain:
 
     def warm_up(self):
         """Load the model, pre-read the instructions, and keep it loaded while Jarvis runs."""
+        if self.remote:
+            return  # nothing to load; the local fallback loads only if it's needed
         try:
             self._chat([{"role": "user", "content": "Say OK."}], num_predict=1)
         except Exception:
@@ -281,10 +295,16 @@ class Brain:
     # ---- internals
 
     def _chat(self, messages, **options):
+        system = {"role": "system", "content": self.system_prompt()}
+        if self.remote and not any(m.get("images") for m in messages):  # pictures never leave the PC
+            try:
+                return self.remote.chat([system] + messages, self.toolbox.schemas(), options.get("num_predict"))
+            except openai_provider.ProviderError as e:
+                self.log(f"  [online brain] {e}; using the local model")
         body = {
             "model": self.current_model(),
             # The system prompt and tools never change, so Ollama can reuse its work on them.
-            "messages": [{"role": "system", "content": self.system_prompt()}] + messages,
+            "messages": [system] + messages,
             "tools": self.toolbox.schemas(),
             "stream": False,
             "keep_alive": KEEP_ALIVE,

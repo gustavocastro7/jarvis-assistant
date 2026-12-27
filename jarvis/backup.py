@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .config import PROFILE_DIR, load_config
 
-SKIP = {"diagnostics"}   # logs from diagnostics runs: specific to this PC
+SKIP = {"diagnostics", "freellmapi.key"}   # logs specific to this PC, and the secret API key
 NOTE = """This is an export of a Jarvis profile: settings, voice training and icon.
 
 To use it on another PC:
