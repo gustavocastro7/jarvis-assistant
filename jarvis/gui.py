@@ -453,6 +453,7 @@ class Gui:
         self.window = None
         self.error = None
         self.notices = []
+        self.log_lines = []  # the last lines of what Jarvis is doing, shown in the window's log box
         self.ui_url = None
         self.restart = False
         self._loaded = threading.Event()
@@ -464,12 +465,20 @@ class Gui:
     def log(self, *parts):
         text = " ".join(str(p) for p in parts)
         print(text, flush=True)
+        for line in text.splitlines():
+            if line.strip():
+                self.log_lines = (self.log_lines + [line.rstrip()])[-50:]
+                self.emit("log", {"text": line.rstrip()})
         if "[!]" in text:
             notice = " ".join(line.strip() for line in text.strip().splitlines()).replace("[!] ", "")
             self.notices.append(notice)
             self.emit("notice", {"text": notice})
 
     def emit(self, kind, data):
+        if kind == "message" and data.get("text"):
+            # what was heard or typed, and what Jarvis said, also goes to the log box
+            who = "You" if data.get("role") == "user" else "Jarvis"
+            self.log(f"{who}: {data['text']}")
         if not self._loaded.is_set() or not self.window:
             return
         try:
@@ -487,6 +496,7 @@ class Gui:
         a = self.assistant
         info = {"name": self.cfg["name"], "ready": a is not None, "error": self.error, "notices": self.notices,
                 "settings": {k: self.cfg.get(k) for k in SETTING_KEYS},
+                "log": self.log_lines[-10:],
                 "protocols": sorted(self.cfg.get("protocols") or {}), "version": __version__}
         if not a:
             return info
