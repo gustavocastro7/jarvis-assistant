@@ -79,6 +79,7 @@ BUILTIN_APPS = {
     "paint": "mspaint.exe",
     "task manager": "taskmgr.exe",
     "file explorer": "explorer.exe",
+    "windows explorer": "explorer.exe",
     "explorer": "explorer.exe",
     "files": "explorer.exe",
     "command prompt": "cmd.exe",
@@ -86,6 +87,14 @@ BUILTIN_APPS = {
     "settings": "ms-settings:",
     "control panel": "control.exe",
 }
+# File Explorer windows are titled after the folder they show, so they can't be found by name
+EXPLORER_NAMES = {"explorer", "file explorer", "windows explorer", "files"}
+# Closes folder windows only: the desktop and taskbar (also explorer.exe) stay
+CLOSE_EXPLORER = (
+    "@((New-Object -ComObject Shell.Application).Windows()) | "
+    "Where-Object { $_.FullName -like '*\\explorer.exe' } | "
+    "ForEach-Object { $_.Quit(); 'File Explorer' }"
+)
 APP_ALIASES = {
     "vs code": "visual studio code",
     "vscode": "visual studio code",
@@ -249,6 +258,10 @@ class Toolbox:
             return "Error: that name is too short to match safely."
         if name.lower() in (self.cfg["name"].lower(), "yourself", "jarvis"):
             return self.host.control("quit")
+        if name.lower() in EXPLORER_NAMES:
+            if not _powershell(CLOSE_EXPLORER).strip():
+                return "Error: no File Explorer window is open."
+            return "Closed File Explorer."
         script = (
             "$n = [WildcardPattern]::Escape($env:JARVIS_TARGET); "
             "$p = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Id -ne $env:JARVIS_PID -and "
