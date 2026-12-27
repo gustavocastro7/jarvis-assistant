@@ -295,6 +295,16 @@ class Brain:
     # ---- internals
 
     def _chat(self, messages, **options):
+        began = time.monotonic()
+        where = self.remote_name if self.remote and not any(m.get("images") for m in messages) else \
+            f"Ollama ({self.current_model()})"
+        self.log(f"[ai] asking {where}")
+        reply = self._send_chat(messages, **options)
+        calls = len((reply.get("message") or {}).get("tool_calls") or [])
+        self.log(f"[ai] answered in {time.monotonic() - began:.1f}s ({calls} tool call(s))")
+        return reply
+
+    def _send_chat(self, messages, **options):
         system = {"role": "system", "content": self.system_prompt()}
         if self.remote and not any(m.get("images") for m in messages):  # pictures never leave the PC
             try:

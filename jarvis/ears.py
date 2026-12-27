@@ -8,6 +8,8 @@ Your voice profile (see profile.py and training.py) tunes all three to you.
 import collections
 import math
 import queue
+import time
+import wave
 import threading
 
 import numpy as np
@@ -208,6 +210,7 @@ class Ears:
         while True:
             if self._trigger.is_set():
                 self._trigger.clear()
+                self.log("[wake] orb clicked (click to talk)")
                 return "trigger"
             frame = self._next_frame()
             value = rms(frame)
@@ -215,6 +218,8 @@ class Ears:
             self._track_noise(value)
             scores = self.wake.predict(frame)
             if scores and max(scores.values()) >= self.wake_threshold:
+                self.log(f"[wake] heard the wake word (score {max(scores.values()):.2f}, "
+                         f"needs {self.wake_threshold:.2f})")
                 self.wake.reset()
                 return "wake"
 
@@ -228,35 +233,64 @@ class Ears:
         preroll = collections.deque(maxlen=4)  # keep ~0.3 s from just before speech starts
         recorded, started = [], False
         waited = silence = 0.0
+        loudest = 0.0
+        self.log(f"[mic] open: waiting up to {wait_for_start:.0f}s for speech (noise floor {self.noise_floor:.0f})")
         while True:
             frame = self._next_frame(training)
             if cancel is not None and cancel.is_set():
+                self.log("[mic] closed: cancelled")
                 return None
             speech = self.is_speech(rms(frame), threshold)
+            loudest = max(loudest, rms(frame))
             if not started:
                 preroll.append(frame)
                 if speech:
                     started = True
                     recorded.extend(preroll)
+                    self.log(f"[mic] speech started after {waited:.1f}s (level {rms(frame):.0f})")
                 else:
                     if not training:
                         self._track_noise(rms(frame))
                     waited += FRAME_SECONDS
                     if waited >= wait_for_start:
+                        self.log(f"[mic] closed: no speech in {waited:.1f}s (loudest level {loudest:.0f}, "
+                                 f"needed above {max(self.noise_floor * 3, float(self.cfg['speech_threshold'] if threshold is None else threshold)):.0f})")
                         return None
                 continue
             recorded.append(frame)
             silence = 0.0 if speech else silence + FRAME_SECONDS
             if silence >= silence_to_stop or len(recorded) * FRAME_SECONDS >= max_seconds:
+                why = "silence" if silence >= silence_to_stop else "maximum length"
+                self.log(f"[mic] closed: {len(recorded) * FRAME_SECONDS:.1f}s recorded, ended by {why} "
+                         f"(loudest level {loudest:.0f})")
+                if not training:
+                    self._keep_last_recording(np.concatenate(recorded))
                 return np.concatenate(recorded)
+
+    def _keep_last_recording(self, audio):
+        """Keep only the latest command on this PC, to hear what the microphone really got."""
+        path = PROFILE_DIR / "diagnostics" / "last_command.wav"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with wave.open(str(path), "wb") as f:
+                f.setnchannels(1)
+                f.setsampwidth(2)  # int16
+                f.setframerate(SAMPLE_RATE)
+                f.writeframes(audio.tobytes())
+        except OSError as e:
+            self.log(f"[mic] couldn't save the recording: {e}")
 
     def transcribe(self, audio, whisper=None, use_profile=True):
         """Returns (what Whisper heard, after your fixes)."""
         samples = audio.astype(np.float32) / 32768.0
         prompt = self.profile.whisper_prompt(self.cfg["name"]) if use_profile else None
+        began = time.monotonic()
+        self.log(f"[speech] transcribing {len(samples) / SAMPLE_RATE:.1f}s of audio")
         segments, _ = (whisper or self.whisper).transcribe(
             samples, language="en", beam_size=1, vad_filter=True, initial_prompt=prompt)
         heard = " ".join(s.text.strip() for s in segments).strip()
+        self.log(f"[speech] transcribed in {time.monotonic() - began:.1f}s: {heard!r}")
         if heard.lower().strip(" .,!?") in WHISPER_JUNK:
+            self.log("[speech] ignored: it looks like noise")
             return "", ""
         return heard, (self.profile.apply(heard) if use_profile else heard)

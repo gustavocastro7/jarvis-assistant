@@ -81,7 +81,7 @@ class Assistant:
         if speak:
             from .mouth import Mouth
             self.mouth = Mouth(cfg, log=log)
-            self.mouth.on_speaking = lambda on: self.emit("speaking", {"on": on})
+            self.mouth.on_speaking = self._on_speaking
 
         self.toolbox = Toolbox(cfg, self)
         self.slash = Slash(self)                        # typed /help, /model, /voice...
@@ -101,6 +101,10 @@ class Assistant:
             self.ears.on_level = lambda v: self.emit("level", {"value": round(v, 3)})
 
     # ---- state
+
+    def _on_speaking(self, on):
+        self.log("[voice] started speaking (not listening meanwhile)" if on else "[voice] finished speaking")
+        self.emit("speaking", {"on": on})
 
     def set_state(self, state):
         self.state = state
@@ -122,6 +126,8 @@ class Assistant:
     def handle(self, text, source="typed", heard=None, files=()):
         """One turn of conversation, typed or spoken. files: names of attached files. Returns the reply."""
         with self._turn:
+            began = time.monotonic()
+            self.log(f"[request] source={source} text={text!r}")
             self._source = source
             attached = [f for f in (self.toolbox.files.find(n) for n in files or ()) if f]
             self.emit("message", {"id": next(self._ids), "role": "user", "text": text,
@@ -148,6 +154,7 @@ class Assistant:
                 if result is None:
                     result = Reply(self.brain.ask(text))
             reply = result.full_text
+            self.log(f"[reply] ready after {time.monotonic() - began:.1f}s: {reply!r}")
             self.emit("message", {"id": next(self._ids), "role": "assistant", "text": reply, "source": source,
                                   "intro": result.text, "sections": result.sections})
             if result.ui:
@@ -231,6 +238,7 @@ class Assistant:
         from .ears import Interrupted
         try:
             for attempt in range(2):
+                self.ears.flush()  # audio queued while thinking and asking is not the answer
                 audio = self.ears.record_command(wait_for_start=7, max_seconds=5, cancel=done)
                 if done.is_set():
                     return
@@ -330,6 +338,7 @@ class Assistant:
                     self._loop("listening")
                     audio = self.ears.record_command(wait_for_start=wait)
                     if audio is None:
+                        self.log("[conversation] ended: back to waiting for the wake word")
                         break
                     self._loop("thinking")
                     heard, text = self.ears.transcribe(audio)
@@ -354,6 +363,7 @@ class Assistant:
 
     def set_mic(self, on):
         if self.ears:
+            self.log(f"[mic] turned {'on' if on else 'off'} by the user")
             self.ears.muted = not on
             if not on:
                 self._loop("muted")

@@ -464,21 +464,40 @@ class Gui:
 
     def log(self, *parts):
         text = " ".join(str(p) for p in parts)
-        print(text, flush=True)
+        # the file (jarvis.log) gets every detail, with the time; the window's box only gets screen()
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
         for line in text.splitlines():
             if line.strip():
-                self.log_lines = (self.log_lines + [line.rstrip()])[-50:]
-                self.emit("log", {"text": line.rstrip()})
+                print(f"{stamp}  {line.rstrip()}", flush=True)
+        if "[brain error]" in text:
+            self.screen("Couldn't reach the AI")
         if "[!]" in text:
+            self.screen("Warning: see the notice above")
             notice = " ".join(line.strip() for line in text.strip().splitlines()).replace("[!] ", "")
             self.notices.append(notice)
             self.emit("notice", {"text": notice})
 
+    def screen(self, text):
+        """A short, plain line for the window's log box."""
+        if self.log_lines and self.log_lines[-1][10:] == text:
+            return
+        line = f"{datetime.datetime.now():%H:%M:%S}  {text}"
+        self.log_lines = (self.log_lines + [line])[-50:]
+        self.emit("log", {"text": line})
+
     def emit(self, kind, data):
         if kind == "message" and data.get("text"):
-            # what was heard or typed, and what Jarvis said, also goes to the log box
             who = "You" if data.get("role") == "user" else "Jarvis"
-            self.log(f"{who}: {data['text']}")
+            self.screen(f"{who}: {data['text']}")
+        elif kind == "speaking" and data.get("on"):
+            self.screen("Speaking...")
+        elif kind == "tool":
+            self.screen("Action done")
+        elif kind == "state":
+            line = {"idle": "Waiting for \u201cHey Jarvis\u201d", "listening": "Listening...",
+                    "thinking": "Thinking...", "muted": "Microphone off"}.get(data.get("state"))
+            if line:
+                self.screen(line)
         if not self._loaded.is_set() or not self.window:
             return
         try:

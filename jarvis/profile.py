@@ -92,8 +92,9 @@ class VoiceProfile:
 
     def whisper_prompt(self, name):
         """A hint for the speech model, so it spells your words the way you do."""
-        words = [name, "SFC", "DISM", "hologram"] + self.vocabulary[:40]
-        return ", ".join(words) + "."
+        commands = f"Voice commands to {name}, a PC assistant: open Explorer, close Chrome, open Notepad, volume up."
+        words = ["SFC", "DISM", "hologram"] + self.vocabulary[:40]
+        return f"{commands} {', '.join(words)}."
 
     # ---- fixes
 
