@@ -713,23 +713,10 @@ class Toolbox:
             return "Error: no job given."
         if not self.cfg.get("helper_agent", True):
             return "Error: helper agents are turned off (helper_agent in the settings)."
-        answer = ""
-        if agents.find_program("hermes"):
-            if not self.host.confirm("Hand this job to Hermes? It runs on this PC and can take several minutes.", task):
-                return "The user said no, so nothing was handed off."
-            self.host.task("agent", "Hermes is working on it…")
-            try:
-                done, answer = agents.ask_hermes(task, self.cfg.get("hermes_model", ""))
-            finally:
-                self.host.task("agent", "Hermes", done=True)
-            if done:
-                return "Hermes finished. Its answer:\n" + agents.short(answer)
-        if not (self.cfg.get("claude_fallback", True) and agents.find_program("claude")):
-            return "Error: " + ("Hermes couldn't do it: " + agents.short(answer) if answer
-                                else "no helper agent is installed (Hermes Agent or Claude Code).")
-        why = "Hermes couldn't finish this job. " if answer else ""
-        if not self.host.confirm(why + "Ask Claude instead? Claude runs online, so the job is sent to Anthropic.", task):
-            return "The user said no to Claude." + (" Hermes's answer was:\n" + agents.short(answer) if answer else "")
+        if not agents.find_program("claude"):
+            return "Error: no helper agent is installed (Claude Code)."
+        if not self.host.confirm("Ask Claude to do this job? Claude runs online, so the job is sent to Anthropic.", task):
+            return "The user said no, so nothing was handed off."
         self.host.task("agent", "Claude is working on it…")
         try:
             done, answer = agents.ask_claude(task)
